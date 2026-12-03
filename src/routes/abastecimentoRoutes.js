@@ -1,30 +1,42 @@
 const express = require('express');
 const router = express.Router();
 const abastecimentoController = require('../controllers/abastecimentoController');
-const authMiddleware = require('../middlewares/authMiddleware');
+const { autenticar, autorizarNivel } = require('../middlewares/authMiddleware');
 
-router.get('/', authMiddleware, abastecimentoController.listarAbastecimentos);
+const TODOS_PERFIS = ['MOTORISTA', 'GESTOR', 'ADMIN'];
+const GESTAO_PERFIS = ['GESTOR', 'ADMIN'];
+
+router.get(
+  '/',
+  autenticar,
+  autorizarNivel(...TODOS_PERFIS),
+  abastecimentoController.listarAbastecimentos,
+);
 router.post(
   '/',
-  authMiddleware,
+  autenticar,
+  autorizarNivel(...TODOS_PERFIS),
   abastecimentoController.cadastrarAbastecimento,
-);
-router.delete(
-  '/:id',
-  authMiddleware,
-  abastecimentoController.deletarAbastecimento,
 );
 router.get(
   '/relatorio/:veiculo_id',
-  authMiddleware,
+  autenticar,
+  autorizarNivel(...TODOS_PERFIS),
   abastecimentoController.relatorioConsumo,
 );
 
-// ✅ CORRIGIDO: Altere de '/abastecimentos/:id' para '/:id'
+// Somente GESTOR e ADMIN podem editar ou excluir abastecimento
 router.put(
   '/:id',
-  authMiddleware, // Recomendado manter a autenticação
+  autenticar,
+  autorizarNivel(...GESTAO_PERFIS),
   abastecimentoController.atualizarAbastecimento,
+);
+router.delete(
+  '/:id',
+  autenticar,
+  autorizarNivel(...GESTAO_PERFIS),
+  abastecimentoController.deletarAbastecimento,
 );
 
 module.exports = router;

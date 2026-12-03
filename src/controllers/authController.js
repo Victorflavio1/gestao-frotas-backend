@@ -13,10 +13,48 @@ exports.cadastrar = async (req, res) => {
   const { nome, email, senha, nivel_acesso } = req.body;
 
   try {
+    if (!nome || !email || !senha) {
+      return res
+        .status(400)
+        .json({ mensagem: 'Nome, e-mail e senha são obrigatórios.' });
+    }
+
+    // Se houver usuário autenticado na requisição, aplica a regra de hierarquia
+    const nivelCriador = (req.usuario?.nivel_acesso || req.usuario?.nivel || '')
+      .toUpperCase()
+      .trim();
+
+    let nivelFinal = 'MOTORISTA';
+
+    if (nivelCriador === 'GESTOR') {
+      if (
+        nivel_acesso &&
+        String(nivel_acesso).toUpperCase().trim() !== 'MOTORISTA'
+      ) {
+        return res.status(403).json({
+          mensagem: 'Gestor só pode cadastrar usuários com a função MOTORISTA.',
+        });
+      }
+      nivelFinal = 'MOTORISTA';
+    } else if (nivelCriador === 'ADMIN') {
+      const solicitado = String(nivel_acesso || 'MOTORISTA')
+        .toUpperCase()
+        .trim();
+      if (!['ADMIN', 'GESTOR', 'MOTORISTA'].includes(solicitado)) {
+        return res.status(400).json({ mensagem: 'Nível de acesso inválido.' });
+      }
+      nivelFinal = solicitado;
+    } else if (nivel_acesso) {
+      const solicitado = String(nivel_acesso).toUpperCase().trim();
+      if (['ADMIN', 'GESTOR', 'MOTORISTA'].includes(solicitado)) {
+        nivelFinal = solicitado;
+      }
+    }
+
     // Consulta no banco de dados se já existe algum usuário cadastrado com esse e-mail
     const [existente] = await db.query(
       'SELECT * FROM usuarios WHERE email = ?',
-      [email],
+      [email.trim()],
     );
 
     // Se a consulta retornar algum registro, bloqueia o cadastro para evitar e-mails duplicados
@@ -28,13 +66,22 @@ exports.cadastrar = async (req, res) => {
     const senhaHash = await bcrypt.hash(senha, 10);
 
     // Insere o novo usuário na tabela "usuarios" com a senha devidamente criptografada
-    await db.query(
+    const [result] = await db.query(
       'INSERT INTO usuarios (nome, email, senha, nivel_acesso) VALUES (?, ?, ?, ?)',
-      [nome, email, senhaHash, nivel_acesso || 'MOTORISTA'],
+      [nome.trim(), email.trim(), senhaHash, nivelFinal],
     );
 
     // Retorna o status 201 (Criado) confirmando o sucesso do cadastro
-    res.status(201).json({ mensagem: 'Usuário cadastrado com sucesso!' });
+    res.status(201).json({
+      mensagem: 'Usuário cadastrado com sucesso!',
+      usuario: {
+        id: result.insertId,
+        nome: nome.trim(),
+        email: email.trim(),
+        nivel_acesso: nivelFinal,
+        nivel: nivelFinal,
+      },
+    });
   } catch (err) {
     // Em caso de falha de conexão ou erro no banco, retorna status 500 (Erro no Servidor)
     res.status(500).json({ mensagem: 'Erro no servidor.', erro: err.message });
@@ -50,7 +97,7 @@ exports.login = async (req, res) => {
     // Busca no banco o usuário referente ao e-mail digitado
     const [usuarios] = await db.query(
       'SELECT * FROM usuarios WHERE email = ?',
-      [email],
+      [email.trim()],
     );
 
     // Se não encontrar nenhum registro, retorna mensagem genérica por questões de segurança
@@ -71,7 +118,11 @@ exports.login = async (req, res) => {
 
     // Se a senha for válida, gera o token JWT assinado contendo os dados básicos do usuário
     const token = jwt.sign(
-      { id: usuario.id, nivel: usuario.nivel_acesso },
+      {
+        id: usuario.id,
+        nivel_acesso: usuario.nivel_acesso,
+        nivel: usuario.nivel_acesso,
+      },
       process.env.JWT_SECRET,
       { expiresIn: '8h' }, // O token expira em 8 horas
     );
@@ -84,6 +135,7 @@ exports.login = async (req, res) => {
         id: usuario.id,
         nome: usuario.nome,
         email: usuario.email,
+        nivel_acesso: usuario.nivel_acesso,
         nivel: usuario.nivel_acesso,
       },
     });

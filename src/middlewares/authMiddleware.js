@@ -1,33 +1,43 @@
-// Importa a biblioteca jsonwebtoken, usada para verificar a validade dos tokens de segurança
-const jwt = require('jsonwebtoken');
+const express = require('express');
+const router = express.Router();
+const abastecimentoController = require('../controllers/abastecimentoController');
+const { autenticar, autorizarNivel } = require('../middlewares/authMiddleware');
 
-// Exporta uma função middleware (interceptador) que roda antes das requisições chegarem ao controller
-module.exports = (req, res, next) => {
-  // Busca o cabeçalho "authorization" da requisição HTTP (onde o token deve ser enviado)
-  const authHeader = req.headers['authorization'];
+const TODOS_PERFIS = ['MOTORISTA', 'GESTOR', 'ADMIN'];
+const GESTAO_PERFIS = ['GESTOR', 'ADMIN'];
 
-  // O token normalmente vem no formato "Bearer <TOKEN>".
-  // O comando split(' ')[1] separa essa frase pelo espaço e pega apenas a segunda parte (o token puro)
-  const token = authHeader && authHeader.split(' ')[1];
+// Consulta e cadastro: MOTORISTA, GESTOR e ADMIN
+router.get(
+  '/',
+  autenticar,
+  autorizarNivel(...TODOS_PERFIS),
+  abastecimentoController.listarAbastecimentos,
+);
+router.post(
+  '/',
+  autenticar,
+  autorizarNivel(...TODOS_PERFIS),
+  abastecimentoController.cadastrarAbastecimento,
+);
+router.get(
+  '/relatorio/:veiculo_id',
+  autenticar,
+  autorizarNivel(...TODOS_PERFIS),
+  abastecimentoController.relatorioConsumo,
+);
 
-  // Se o cliente (front-end) não enviou o token, bloqueia a requisição imediatamente
-  if (!token) {
-    return res
-      .status(401)
-      .json({ mensagem: 'Acesso negado. Token não fornecido.' });
-  }
+// Edição e exclusão: somente GESTOR e ADMIN
+router.put(
+  '/:id',
+  autenticar,
+  autorizarNivel(...GESTAO_PERFIS),
+  abastecimentoController.atualizarAbastecimento,
+);
+router.delete(
+  '/:id',
+  autenticar,
+  autorizarNivel(...GESTAO_PERFIS),
+  abastecimentoController.deletarAbastecimento,
+);
 
-  try {
-    // Tenta decodificar e verificar o token usando a chave secreta definida no arquivo .env
-    const verificado = jwt.verify(token, process.env.JWT_SECRET);
-
-    // Se o token for válido, guarda as informações do usuário (ex: id e nível) dentro da própria requisição
-    req.usuario = verificado;
-
-    // Passa a requisição adiante para que o controller final possa responder ao usuário
-    next();
-  } catch (err) {
-    // Se o token for inválido, alterado ou tiver expirado, retorna erro de proibido (403)
-    res.status(403).json({ mensagem: 'Token inválido ou expirado.' });
-  }
-};
+module.exports = router;
