@@ -15,6 +15,8 @@ const manutencaoRoutes = require('./routes/manutencaoRoutes');
 const multaRoutes = require('./routes/multaRoutes');
 const pneuRoutes = require('./routes/pneuRoutes');
 const documentoRoutes = require('./routes/documentoRoutes');
+const avariaRoutes = require('./routes/avariaRoutes');
+const relatorioRoutes = require('./routes/relatorioRoutes');
 
 // Inicialização do App
 const app = express();
@@ -35,6 +37,8 @@ app.use('/api/multas', multaRoutes);
 app.use('/api/pneus', pneuRoutes);
 app.use('/api/documentos', documentoRoutes);
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.use('/api/avarias', avariaRoutes);
+app.use('/api/relatorios', relatorioRoutes);
 
 app.get('/', (req, res) => {
   res.send('API da Gestão de Frotas rodando com sucesso!');
