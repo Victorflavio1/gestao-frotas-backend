@@ -6,6 +6,7 @@ require('dotenv').config();
 
 // Importação das Rotas
 const authRoutes = require('./routes/authRoutes');
+const usuarioRoutes = require('./routes/usuarioRoutes');
 const veiculoRoutes = require('./routes/veiculoRoutes');
 const checklistRoutes = require('./routes/checklistRoutes');
 const abastecimentoRoutes = require('./routes/abastecimentoRoutes');
@@ -24,6 +25,7 @@ app.use(express.json());
 
 // Registro dos Endpoints da API
 app.use('/api/auth', authRoutes);
+app.use('/api/usuarios', usuarioRoutes);
 app.use('/api/veiculos', veiculoRoutes);
 app.use('/api/checklists', checklistRoutes);
 app.use('/api/abastecimentos', abastecimentoRoutes);

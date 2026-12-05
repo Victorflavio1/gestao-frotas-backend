@@ -1,31 +1,43 @@
-// Importa a conexão com o banco de dados
 const db = require('../config/db');
 
-/// FUNÇÃO 1: LISTAR ABASTECIMENTOS
+// FUNÇÃO 1: LISTAR ABASTECIMENTOS
 exports.listarAbastecimentos = async (req, res) => {
   try {
-    const query = `
+    const nivelChamador = (req.usuario?.nivel_acesso || '')
+      .toUpperCase()
+      .trim();
+    const usuarioId = req.usuario?.id;
+
+    let query = `
       SELECT 
         a.*,
         v.placa AS veiculo_placa,
         v.modelo AS veiculo_modelo,
-        m.nome AS motorista_nome
+        u.nome AS motorista_nome
       FROM abastecimentos a
       LEFT JOIN veiculos v ON a.veiculo_id = v.id
-      LEFT JOIN motoristas m ON a.motorista_id = m.id
-      ORDER BY a.data_abastecimento DESC, a.id DESC
+      LEFT JOIN usuarios u ON a.motorista_id = u.id
     `;
+    const params = [];
 
-    const [rows] = await db.query(query);
-    res.json(rows);
+    if (nivelChamador === 'MOTORISTA') {
+      query += ` WHERE a.motorista_id = ?`;
+      params.push(usuarioId);
+    }
+
+    query += ` ORDER BY a.data_abastecimento DESC, a.id DESC`;
+
+    const [rows] = await db.query(query, params);
+    return res.json(rows);
   } catch (err) {
-    res.status(500).json({
+    return res.status(500).json({
       mensagem: 'Erro ao listar abastecimentos.',
       erro: err.message,
     });
   }
 };
-// FUNÇÃO: REGISTRAR ABASTECIMENTO COM VALIDAÇÕES RÍGIDAS
+
+// FUNÇÃO 2: REGISTRAR ABASTECIMENTO COM VALIDAÇÕES RÍGIDAS
 exports.cadastrarAbastecimento = async (req, res) => {
   const {
     veiculo_id,
@@ -40,6 +52,12 @@ exports.cadastrarAbastecimento = async (req, res) => {
   } = req.body;
 
   try {
+    const nivelChamador = (req.usuario?.nivel_acesso || '')
+      .toUpperCase()
+      .trim();
+    const motoristaFinal =
+      nivelChamador === 'MOTORISTA' ? req.usuario?.id : motorista_id || null;
+
     // 1. Busca os dados do veículo (Ano e KM Inicial de Cadastro)
     const [veiculos] = await db.query(
       'SELECT ano, km_atual FROM veiculos WHERE id = ?',
@@ -79,7 +97,7 @@ exports.cadastrarAbastecimento = async (req, res) => {
     }
 
     // --- VALIDAÇÃO DE ANO ---
-    let anoAbastecimento = data_abastecimento
+    const anoAbastecimento = data_abastecimento
       ? parseInt(data_abastecimento.toString().substring(0, 4), 10)
       : new Date().getFullYear();
     const anoVeiculo = parseInt(veiculo.ano, 10);
@@ -98,18 +116,18 @@ exports.cadastrarAbastecimento = async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         veiculo_id,
-        motorista_id || null,
+        motoristaFinal,
         data_abastecimento || new Date(),
         kmAbastNum,
         litros,
         valor_unitario || null,
         valor_total,
         posto || null,
-        tipo_combustivel || 'FLEX',
+        tipo_combustivel || 'GASOLINA COMUM',
       ],
     );
 
-    /// --- ATUALIZA O KM ATUAL DO VEÍCULO ---
+    // --- ATUALIZA O KM ATUAL DO VEÍCULO ---
     await db.query('UPDATE veiculos SET km_atual = ? WHERE id = ?', [
       kmAbastNum,
       veiculo_id,
@@ -141,9 +159,9 @@ exports.deletarAbastecimento = async (req, res) => {
         .json({ mensagem: 'Abastecimento não encontrado.' });
     }
 
-    res.json({ mensagem: 'Abastecimento removido com sucesso!' });
+    return res.json({ mensagem: 'Abastecimento removido com sucesso!' });
   } catch (err) {
-    res.status(500).json({
+    return res.status(500).json({
       mensagem: 'Erro ao excluir abastecimento.',
       erro: err.message,
     });
@@ -178,14 +196,14 @@ exports.relatorioConsumo = async (req, res) => {
 
     const mediaKmLiter = (kmTotalPercorrido / litrosTotais).toFixed(2);
 
-    res.json({
+    return res.json({
       veiculo_id,
       kmTotalPercorrido,
       litrosTotais,
       mediaKmLiter: `${mediaKmLiter} km/L`,
     });
   } catch (err) {
-    res.status(500).json({
+    return res.status(500).json({
       mensagem: 'Erro ao calcular relatório de consumo.',
       erro: err.message,
     });
@@ -240,7 +258,7 @@ exports.atualizarAbastecimento = async (req, res) => {
         valor_unitario || null,
         valor_total,
         posto || null,
-        tipo_combustivel || 'FLEX',
+        tipo_combustivel || 'GASOLINA COMUM',
         id,
       ],
     );

@@ -16,10 +16,8 @@ router.post(
   '/',
   autenticar,
   autorizarNivel(...TODOS_PERFIS),
-  checklistController.cadastrarChecklist,
+  checklistController.criarChecklist,
 );
-
-// Somente GESTOR e ADMIN podem editar ou excluir checklist
 router.put(
   '/:id',
   autenticar,

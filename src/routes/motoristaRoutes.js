@@ -1,13 +1,29 @@
 const express = require('express');
 const router = express.Router();
 const motoristaController = require('../controllers/motoristaController');
-const authMiddleware = require('../middlewares/authMiddleware');
+const { autenticar, autorizarNivel } = require('../middlewares/authMiddleware');
 
-router.get('/', authMiddleware, motoristaController.listarMotoristas);
-router.post('/', authMiddleware, motoristaController.cadastrarMotorista);
-router.delete('/:id', authMiddleware, motoristaController.deletarMotorista);
+const GESTAO_PERFIS = ['GESTOR', 'ADMIN'];
 
-// ✅ Rota PUT limpa e protegida com authMiddleware
-router.put('/:id', authMiddleware, motoristaController.updateMotorista);
+router.get(
+  '/',
+  autenticar,
+  autorizarNivel('ADMIN', 'GESTOR', 'MOTORISTA'),
+  motoristaController.listarMotoristas,
+);
+
+router.put(
+  '/:id',
+  autenticar,
+  autorizarNivel(...GESTAO_PERFIS),
+  motoristaController.updateMotorista,
+);
+
+router.delete(
+  '/:id',
+  autenticar,
+  autorizarNivel(...GESTAO_PERFIS),
+  motoristaController.deletarMotorista,
+);
 
 module.exports = router;

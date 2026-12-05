@@ -1,44 +1,34 @@
 const express = require('express');
 const router = express.Router();
-
 const manutencaoController = require('../controllers/manutencaoController');
 const { autenticar, autorizarNivel } = require('../middlewares/authMiddleware');
 
 const TODOS_PERFIS = ['MOTORISTA', 'GESTOR', 'ADMIN'];
 const GESTAO_PERFIS = ['GESTOR', 'ADMIN'];
 
-// Consulta: MOTORISTA, GESTOR e ADMIN
 router.get(
   '/',
   autenticar,
   autorizarNivel(...TODOS_PERFIS),
-  manutencaoController.listar,
+  manutencaoController.getManutencoes,
 );
-router.get(
-  '/:id',
-  autenticar,
-  autorizarNivel(...TODOS_PERFIS),
-  manutencaoController.buscarPorId,
-);
-
-// Escrita: somente GESTOR e ADMIN
 router.post(
   '/',
   autenticar,
   autorizarNivel(...GESTAO_PERFIS),
-  manutencaoController.criar,
+  manutencaoController.createManutencao,
 );
 router.put(
   '/:id',
   autenticar,
   autorizarNivel(...GESTAO_PERFIS),
-  manutencaoController.atualizar,
+  manutencaoController.updateManutencao,
 );
 router.delete(
   '/:id',
   autenticar,
   autorizarNivel(...GESTAO_PERFIS),
-  manutencaoController.excluir,
+  manutencaoController.deleteManutencao,
 );
 
 module.exports = router;

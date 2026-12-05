@@ -5,20 +5,38 @@ const router = express.Router();
 // Importa o controller correspondente que tem a lógica dos veículos
 const veiculoController = require('../controllers/veiculoController');
 
-// Importa o middleware que exige o token de autenticação antes de dar acesso
-const authMiddleware = require('../middlewares/authMiddleware');
+// Importa os middlewares de autenticação e autorização por perfil
+const { autenticar, autorizarNivel } = require('../middlewares/authMiddleware');
 
-// Rota GET (para buscar/listar) -> Exige login (authMiddleware) -> Executa listarVeiculos
-router.get('/', authMiddleware, veiculoController.listarVeiculos);
+const GESTAO_PERFIS = ['GESTOR', 'ADMIN'];
 
-// Rota POST (para enviar/criar) -> Exige login (authMiddleware) -> Executa cadastrarVeiculo
-router.post('/', authMiddleware, veiculoController.cadastrarVeiculo);
+router.get(
+  '/',
+  autenticar,
+  autorizarNivel('ADMIN', 'GESTOR', 'MOTORISTA'),
+  veiculoController.listarVeiculos,
+);
 
-// Rota DELETE (para excluir) -> Exige login (authMiddleware) -> Executa deletarVeiculo
-router.delete('/:id', authMiddleware, veiculoController.deletarVeiculo);
+router.post(
+  '/',
+  autenticar,
+  autorizarNivel('ADMIN', 'GESTOR'),
+  veiculoController.cadastrarVeiculo,
+);
 
-// Rota PUT (para atualizar) -> Exige login (authMiddleware) -> Executa updateVeiculo
-router.put('/:id', authMiddleware, veiculoController.updateVeiculo);
+router.delete(
+  '/:id',
+  autenticar,
+  autorizarNivel(...GESTAO_PERFIS),
+  veiculoController.deletarVeiculo,
+);
+
+router.put(
+  '/:id',
+  autenticar,
+  autorizarNivel(...GESTAO_PERFIS),
+  veiculoController.updateVeiculo,
+);
 
 // Exporta as rotas para serem registradas no server.js
 module.exports = router;

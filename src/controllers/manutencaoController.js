@@ -1,4 +1,16 @@
-const db = require('../config/db'); // Ajuste conforme a sua conexão com o banco
+const db = require('../config/db');
+
+async function atualizarKmVeiculoSeMaior(veiculoId, kmInformado) {
+  const kmNum = Number(kmInformado);
+  if (!veiculoId || isNaN(kmNum) || kmNum <= 0) return;
+
+  await db.execute(
+    `UPDATE veiculos
+     SET km_atual = ?
+     WHERE id = ? AND (km_atual IS NULL OR km_atual < ?)`,
+    [kmNum, veiculoId, kmNum],
+  );
+}
 
 // Listar todas as manutenções (com dados do veículo)
 exports.getManutencoes = async (req, res) => {
@@ -10,10 +22,12 @@ exports.getManutencoes = async (req, res) => {
       ORDER BY m.data_manutencao DESC
     `;
     const [rows] = await db.execute(query);
-    res.json(rows);
+    return res.json(rows);
   } catch (err) {
     console.error('Erro ao buscar manutenções:', err);
-    res.status(500).json({ erro: 'Erro interno ao buscar manutenções.' });
+    return res
+      .status(500)
+      .json({ erro: 'Erro interno ao buscar manutenções.' });
   }
 };
 
@@ -31,11 +45,13 @@ exports.createManutencao = async (req, res) => {
       valor_pecas,
       descricao_servico,
       proxima_km,
-      proxima_data
+      proxima_data,
     } = req.body;
 
     if (!veiculo_id || !data_manutencao || !km_atual) {
-      return res.status(400).json({ erro: 'Preencha os campos obrigatórios (Veículo, Data e KM).' });
+      return res.status(400).json({
+        erro: 'Preencha os campos obrigatórios (Veículo, Data e KM).',
+      });
     }
 
     const maoObra = Number(valor_mao_obra) || 0;
@@ -62,14 +78,19 @@ exports.createManutencao = async (req, res) => {
       custoTotal,
       descricao_servico || null,
       proxima_km || null,
-      proxima_data || null
+      proxima_data || null,
     ];
 
     const [result] = await db.execute(query, values);
-    res.status(201).json({ id: result.insertId, mensagem: 'Manutenção cadastrada com sucesso!' });
+    await atualizarKmVeiculoSeMaior(veiculo_id, km_atual);
+
+    return res.status(201).json({
+      id: result.insertId,
+      mensagem: 'Manutenção cadastrada com sucesso!',
+    });
   } catch (err) {
     console.error('Erro ao criar manutenção:', err);
-    res.status(500).json({ erro: 'Erro interno ao salvar manutenção.' });
+    return res.status(500).json({ erro: 'Erro interno ao salvar manutenção.' });
   }
 };
 
@@ -88,7 +109,7 @@ exports.updateManutencao = async (req, res) => {
       valor_pecas,
       descricao_servico,
       proxima_km,
-      proxima_data
+      proxima_data,
     } = req.body;
 
     const maoObra = Number(valor_mao_obra) || 0;
@@ -116,14 +137,18 @@ exports.updateManutencao = async (req, res) => {
       descricao_servico,
       proxima_km,
       proxima_data,
-      id
+      id,
     ];
 
     await db.execute(query, values);
-    res.json({ mensagem: 'Manutenção atualizada com sucesso!' });
+    await atualizarKmVeiculoSeMaior(veiculo_id, km_atual);
+
+    return res.json({ mensagem: 'Manutenção atualizada com sucesso!' });
   } catch (err) {
     console.error('Erro ao atualizar manutenção:', err);
-    res.status(500).json({ erro: 'Erro interno ao atualizar manutenção.' });
+    return res
+      .status(500)
+      .json({ erro: 'Erro interno ao atualizar manutenção.' });
   }
 };
 
@@ -132,9 +157,11 @@ exports.deleteManutencao = async (req, res) => {
   try {
     const { id } = req.params;
     await db.execute('DELETE FROM manutencoes WHERE id = ?', [id]);
-    res.json({ mensagem: 'Manutenção excluída com sucesso!' });
+    return res.json({ mensagem: 'Manutenção excluída com sucesso!' });
   } catch (err) {
     console.error('Erro ao excluir manutenção:', err);
-    res.status(500).json({ erro: 'Erro interno ao excluir manutenção.' });
+    return res
+      .status(500)
+      .json({ erro: 'Erro interno ao excluir manutenção.' });
   }
 };
