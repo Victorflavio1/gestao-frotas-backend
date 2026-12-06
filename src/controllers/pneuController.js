@@ -107,16 +107,32 @@ exports.updatePneu = async (req, res) => {
       status,
       valor_aquisicao,
       km_instalacao,
+      limite_km,
       data_cadastro,
     } = req.body;
+
+    const statusLimpo = String(status || '').trim();
+    const statusLower = statusLimpo.toLowerCase();
+    const deveLimparVeiculo =
+      statusLower.includes('estoque') || statusLower.includes('descart');
+
     const vId =
-      veiculo_id && veiculo_id !== '' && veiculo_id !== 'null'
+      !deveLimparVeiculo &&
+      veiculo_id !== undefined &&
+      veiculo_id !== null &&
+      veiculo_id !== '' &&
+      String(veiculo_id) !== 'null'
         ? Number(veiculo_id)
         : null;
 
+    const limiteKmNum =
+      limite_km !== undefined && limite_km !== null && limite_km !== ''
+        ? Number(limite_km)
+        : 0;
+
     const query = `
       UPDATE pneus 
-      SET veiculo_id = ?, marca = ?, medida = ?, estado_geral = ?, status = ?, valor_aquisicao = ?, km_instalacao = ?, data_cadastro = ?
+      SET veiculo_id = ?, marca = ?, medida = ?, estado_geral = ?, status = ?, valor_aquisicao = ?, km_instalacao = ?, limite_km = ?, data_cadastro = ?
       WHERE id = ?
     `;
 
@@ -125,9 +141,10 @@ exports.updatePneu = async (req, res) => {
       marca,
       medida,
       estado_geral,
-      status,
+      statusLimpo,
       valor_aquisicao ? Number(valor_aquisicao) : 0,
       km_instalacao ? Number(km_instalacao) : 0,
+      Number.isNaN(limiteKmNum) ? 0 : limiteKmNum,
       data_cadastro,
       id,
     ];
