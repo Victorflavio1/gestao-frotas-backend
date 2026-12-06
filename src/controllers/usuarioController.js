@@ -11,8 +11,47 @@ const limparTextoNulo = (valor) => {
   return texto.length > 0 ? texto : null;
 };
 
+const buscarUsuarioAutenticado = async (req) => {
+  const idToken = req.usuario?.id ?? req.usuario?.userId ?? req.usuario?.sub;
+  const emailToken = req.usuario?.email;
+
+  if (idToken) {
+    const [porId] = await db.query(
+      `SELECT id, nome, email, nivel_acesso, CPF, eh_motorista, cnh, categoria_cnh, vencimento_cnh
+       FROM usuarios WHERE id = ?`,
+      [idToken],
+    );
+    if (porId.length > 0) {
+      return porId[0];
+    }
+  }
+
+  if (emailToken) {
+    const [porEmail] = await db.query(
+      `SELECT id, nome, email, nivel_acesso, CPF, eh_motorista, cnh, categoria_cnh, vencimento_cnh
+       FROM usuarios WHERE email = ?`,
+      [String(emailToken).trim().toLowerCase()],
+    );
+    if (porEmail.length > 0) {
+      return porEmail[0];
+    }
+  }
+
+  return null;
+};
+
 exports.listarUsuarios = async (req, res) => {
   try {
+    const nivelChamador = (req.usuario?.nivel_acesso || '')
+      .toUpperCase()
+      .trim();
+
+    if (nivelChamador !== 'ADMIN' && nivelChamador !== 'GESTOR') {
+      return res
+        .status(403)
+        .json({ erro: 'Sem permissão para listar usuários.' });
+    }
+
     const [rows] = await db.query(
       `SELECT id, nome, email, nivel_acesso, CPF, eh_motorista, cnh, categoria_cnh, vencimento_cnh, criado_em
        FROM usuarios
@@ -45,6 +84,18 @@ exports.criarUsuario = async (req, res) => {
       .toUpperCase()
       .trim();
 
+    if (nivelChamador === 'MOTORISTA') {
+      return res.status(403).json({
+        erro: 'Motoristas não têm permissão para cadastrar usuários.',
+      });
+    }
+
+    if (nivelChamador !== 'ADMIN' && nivelChamador !== 'GESTOR') {
+      return res.status(403).json({
+        erro: 'Sem permissão para cadastrar usuários.',
+      });
+    }
+
     if (!nome || !email || !senha) {
       return res.status(400).json({ erro: 'Preencha nome, e-mail e senha.' });
     }
@@ -53,9 +104,9 @@ exports.criarUsuario = async (req, res) => {
       return res.status(400).json({ erro: 'Nível de acesso inválido.' });
     }
 
-    if (nivelChamador === 'GESTOR' && nivelSolicitado === 'ADMIN') {
+    if (nivelChamador === 'GESTOR' && nivelSolicitado !== 'MOTORISTA') {
       return res.status(403).json({
-        erro: 'Gestores não podem criar usuários com nível ADMIN.',
+        erro: 'Gestores só podem cadastrar usuários com nível MOTORISTA.',
       });
     }
 
@@ -135,6 +186,18 @@ exports.atualizarUsuario = async (req, res) => {
       vencimento_cnh,
     } = req.body;
 
+    const nivelChamador = (req.usuario?.nivel_acesso || '')
+      .toUpperCase()
+      .trim();
+    const idChamador = Number(req.usuario?.id);
+    const idAlvo = Number(id);
+
+    if (nivelChamador !== 'ADMIN' && nivelChamador !== 'GESTOR') {
+      return res
+        .status(403)
+        .json({ erro: 'Sem permissão para atualizar usuários.' });
+    }
+
     const [usuarios] = await db.query(
       `SELECT id, nome, email, nivel_acesso, CPF, eh_motorista, cnh, categoria_cnh, vencimento_cnh
        FROM usuarios WHERE id = ?`,
@@ -146,33 +209,47 @@ exports.atualizarUsuario = async (req, res) => {
     }
 
     const atual = usuarios[0];
+    const nivelAtualAlvo = (atual.nivel_acesso || '').toUpperCase().trim();
+    const ehProprioCadastro = idChamador && idAlvo === idChamador;
+
+    // GESTOR só pode alterar o próprio usuário ou usuários MOTORISTA
+    if (
+      nivelChamador === 'GESTOR' &&
+      !ehProprioCadastro &&
+      nivelAtualAlvo !== 'MOTORISTA'
+    ) {
+      return res.status(403).json({
+        erro: 'Gestores só podem alterar o próprio cadastro ou usuários MOTORISTA.',
+      });
+    }
+
     const novoNome = nome ? nome.trim() : atual.nome;
     const novoEmail = email ? email.trim().toLowerCase() : atual.email;
-    const novoNivel = nivel_acesso
-      ? nivel_acesso.toUpperCase().trim()
-      : atual.nivel_acesso;
-    const nivelChamador = (req.usuario?.nivel_acesso || '')
-      .toUpperCase()
-      .trim();
 
-    if (!novoNome || !novoEmail) {
-      return res.status(400).json({ erro: 'Nome e e-mail são obrigatórios.' });
+    let novoNivel = atual.nivel_acesso;
+    if (nivelChamador === 'ADMIN' && nivel_acesso) {
+      novoNivel = nivel_acesso.toUpperCase().trim();
+    } else if (nivelChamador === 'GESTOR') {
+      // Se estiver editando a si mesmo, mantém GESTOR; se for motorista, mantém MOTORISTA
+      novoNivel = ehProprioCadastro ? 'GESTOR' : 'MOTORISTA';
     }
 
     if (!NIVEIS_VALIDOS.includes(novoNivel)) {
       return res.status(400).json({ erro: 'Nível de acesso inválido.' });
     }
 
-    if (nivelChamador === 'GESTOR' && novoNivel === 'ADMIN') {
-      return res.status(403).json({
-        erro: 'Gestores não podem atribuir o nível ADMIN.',
-      });
-    }
-
-    if (Number(id) === Number(req.usuario?.id) && novoNivel !== 'ADMIN') {
+    if (
+      ehProprioCadastro &&
+      atual.nivel_acesso === 'ADMIN' &&
+      novoNivel !== 'ADMIN'
+    ) {
       return res.status(400).json({
         erro: 'Você não pode alterar o próprio nível de ADMIN.',
       });
+    }
+
+    if (!novoNome || !novoEmail) {
+      return res.status(400).json({ erro: 'Nome e e-mail são obrigatórios.' });
     }
 
     const [duplicado] = await db.query(
@@ -250,6 +327,8 @@ exports.atualizarUsuario = async (req, res) => {
   }
 };
 
+
+
 exports.deletarUsuario = async (req, res) => {
   try {
     const { id } = req.params;
@@ -279,10 +358,10 @@ exports.deletarUsuario = async (req, res) => {
     }
 
     const nivelAlvo = (usuarios[0].nivel_acesso || '').toUpperCase().trim();
-    if (nivelChamador === 'GESTOR' && nivelAlvo === 'ADMIN') {
-      return res
-        .status(403)
-        .json({ erro: 'Gestores não podem excluir usuários ADMIN.' });
+    if (nivelChamador === 'GESTOR' && nivelAlvo !== 'MOTORISTA') {
+      return res.status(403).json({
+        erro: 'Gestores só podem excluir usuários com nível MOTORISTA.',
+      });
     }
 
     await db.query('DELETE FROM usuarios WHERE id = ?', [id]);
@@ -350,5 +429,134 @@ exports.resetarSenha = async (req, res) => {
   } catch (error) {
     console.error('Erro ao resetar senha:', error);
     return res.status(500).json({ erro: 'Erro interno ao redefinir senha.' });
+  }
+};
+
+exports.obterPerfil = async (req, res) => {
+  try {
+    const usuario = await buscarUsuarioAutenticado(req);
+
+    if (!usuario) {
+      return res.status(404).json({ erro: 'Usuário não encontrado.' });
+    }
+
+    return res.json(usuario);
+  } catch (error) {
+    console.error('Erro ao buscar perfil:', error);
+    return res.status(500).json({ erro: 'Erro interno ao buscar perfil.' });
+  }
+};
+
+exports.atualizarPerfil = async (req, res) => {
+  try {
+    const atual = await buscarUsuarioAutenticado(req);
+
+    if (!atual) {
+      return res.status(404).json({ erro: 'Usuário não encontrado.' });
+    }
+
+    const userId = atual.id;
+    const {
+      nome,
+      email,
+      cpf,
+      CPF,
+      senha,
+      eh_motorista,
+      cnh,
+      categoria_cnh,
+      vencimento_cnh,
+    } = req.body;
+
+    const novoNome = nome !== undefined ? String(nome).trim() : atual.nome;
+    const novoEmail =
+      email !== undefined ? String(email).trim().toLowerCase() : atual.email;
+
+    if (!novoNome || !novoEmail) {
+      return res.status(400).json({ erro: 'Nome e e-mail são obrigatórios.' });
+    }
+
+    const [duplicado] = await db.query(
+      'SELECT id FROM usuarios WHERE email = ? AND id <> ?',
+      [novoEmail, userId],
+    );
+
+    if (duplicado.length > 0) {
+      return res
+        .status(409)
+        .json({ erro: 'Este e-mail já está em uso por outro usuário.' });
+    }
+
+    const proximoEhMotorista =
+      eh_motorista !== undefined
+        ? normalizarBooleano(eh_motorista)
+        : normalizarBooleano(atual.eh_motorista);
+
+    const campos = ['nome = ?', 'email = ?', 'eh_motorista = ?'];
+    const valores = [novoNome, novoEmail, proximoEhMotorista];
+
+    const cpfRecebido = cpf !== undefined ? cpf : CPF;
+    const proximoCpf =
+      cpfRecebido !== undefined
+        ? apenasDigitos(cpfRecebido) || null
+        : atual.CPF;
+    campos.push('CPF = ?');
+    valores.push(proximoCpf);
+
+    let proximaCnh = atual.cnh;
+    let proximaCategoria = atual.categoria_cnh;
+    let proximoVencimento = atual.vencimento_cnh;
+
+    if (!proximoEhMotorista) {
+      proximaCnh = null;
+      proximaCategoria = null;
+      proximoVencimento = null;
+    } else {
+      if (cnh !== undefined) proximaCnh = limparTextoNulo(cnh);
+      if (categoria_cnh !== undefined) {
+        proximaCategoria =
+          limparTextoNulo(categoria_cnh)?.toUpperCase() || null;
+      }
+      if (vencimento_cnh !== undefined) {
+        proximoVencimento = limparTextoNulo(vencimento_cnh);
+      }
+    }
+
+    campos.push('cnh = ?', 'categoria_cnh = ?', 'vencimento_cnh = ?');
+    valores.push(proximaCnh, proximaCategoria, proximoVencimento);
+
+    if (senha && senha.trim().length > 0) {
+      if (senha.trim().length < 4) {
+        return res.status(400).json({
+          erro: 'A nova senha deve ter pelo menos 4 caracteres.',
+        });
+      }
+      const novaSenhaHash = await bcrypt.hash(senha.trim(), 10);
+      campos.push('senha = ?');
+      valores.push(novaSenhaHash);
+    }
+
+    valores.push(userId);
+
+    await db.query(
+      `UPDATE usuarios SET ${campos.join(', ')} WHERE id = ?`,
+      valores,
+    );
+
+    return res.json({
+      id: Number(userId),
+      nome: novoNome,
+      email: novoEmail,
+      nivel_acesso: atual.nivel_acesso,
+      CPF: proximoCpf,
+      eh_motorista: proximoEhMotorista,
+      cnh: proximaCnh,
+      categoria_cnh: proximaCategoria,
+      vencimento_cnh: proximoVencimento,
+      mensagem: 'Perfil atualizado com sucesso!',
+    });
+  } catch (error) {
+    console.error('Erro ao atualizar perfil:', error);
+    return res.status(500).json({ erro: 'Erro interno ao atualizar perfil.' });
   }
 };

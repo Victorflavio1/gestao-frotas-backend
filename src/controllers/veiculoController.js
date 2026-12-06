@@ -84,22 +84,36 @@ exports.cadastrarVeiculo = async (req, res) => {
 };
 
 // DELETAR VEÍCULO
+// DELETAR VEÍCULO
 exports.deletarVeiculo = async (req, res) => {
   const { id } = req.params;
 
   try {
-    await db.query('DELETE FROM abastecimentos WHERE veiculo_id = ?', [id]);
     const [result] = await db.query('DELETE FROM veiculos WHERE id = ?', [id]);
 
     if (result.affectedRows === 0) {
       return res.status(404).json({ mensagem: 'Veículo não encontrado.' });
     }
 
-    res.json({ mensagem: 'Veículo removido com sucesso!' });
+    return res.json({ mensagem: 'Veículo removido com sucesso!' });
   } catch (err) {
-    res
-      .status(500)
-      .json({ mensagem: 'Erro ao excluir veículo.', erro: err.message });
+    console.error('Erro ao excluir veículo:', err);
+
+    if (
+      err.code === 'ER_ROW_IS_REFERENCED_2' ||
+      err.errno === 1451 ||
+      (err.message && err.message.includes('foreign key constraint fails'))
+    ) {
+      return res.status(409).json({
+        mensagem:
+          'Não é possível excluir este veículo porque existem registros vinculados a ele (checklists, abastecimentos, avarias, manutenções, multas, documentos ou pneus). Apague os registros ligados antes ou altere o status do veículo para INATIVO.',
+      });
+    }
+
+    return res.status(500).json({
+      mensagem: 'Erro ao excluir veículo.',
+      erro: err.message,
+    });
   }
 };
 
