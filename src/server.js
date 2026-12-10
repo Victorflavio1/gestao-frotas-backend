@@ -21,20 +21,25 @@ const relatorioRoutes = require('./routes/relatorioRoutes');
 // Inicialização do App
 const app = express();
 
+const normalizeOrigin = (url) => (url ? url.trim().replace(/\/$/, '') : null);
+
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:3000',
-  process.env.FRONTEND_URL,
+  normalizeOrigin(process.env.FRONTEND_URL),
 ].filter(Boolean);
 
 // Middlewares
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      const cleanOrigin = normalizeOrigin(origin);
+      if (!cleanOrigin || allowedOrigins.includes(cleanOrigin)) {
         return callback(null, true);
       }
-      return callback(new Error('Origem não permitida pelo CORS'));
+      const err = new Error('Origem não permitida pelo CORS');
+      err.status = 403;
+      return callback(err);
     },
     credentials: true,
   }),
@@ -58,6 +63,14 @@ app.use('/api/relatorios', relatorioRoutes);
 
 app.get('/', (req, res) => {
   res.send('API da Gestão de Frotas rodando com sucesso!');
+});
+
+// Middleware de tratamento de erros (incluindo CORS)
+app.use((err, req, res, next) => {
+  const status = err.status || 500;
+  res.status(status).json({
+    erro: err.message || 'Erro interno no servidor',
+  });
 });
 
 const PORT = process.env.PORT || 3000;
